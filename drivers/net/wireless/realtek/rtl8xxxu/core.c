@@ -4546,8 +4546,24 @@ void rtl8xxxu_update_rate_mask(struct rtl8xxxu_priv *priv,
 			       u8 macid)
 {
 	struct h2c_cmd h2c;
+	u8 rate_id;
 
 	memset(&h2c, 0, sizeof(struct h2c_cmd));
+
+	/*
+	 * The gen1 firmware takes the rate adaptive ID in bits 28-31. The
+	 * same ID goes into the TX descriptor. Pick it from the rates in the
+	 * mask, which gives the same ID as rtlwifi picks from the wireless
+	 * mode. The rateid argument is only valid for gen2.
+	 */
+	if (ramask & 0x000ff000)
+		rate_id = RATR_INX_WIRELESS_NGB;
+	else if (ramask & 0x00000ff0)
+		rate_id = RATR_INX_WIRELESS_GB;
+	else
+		rate_id = RATR_INX_WIRELESS_B;
+	priv->rate_id[macid] = rate_id;
+	ramask = (ramask & 0x0fffffff) | rate_id << 28;
 
 	h2c.ramask.cmd = H2C_SET_RATE_MASK;
 	h2c.ramask.mask_lo = cpu_to_le16(ramask & 0xffff);
@@ -4891,7 +4907,6 @@ static void
 rtl8xxxu_calc_rate_params(const struct ieee80211_sta *sta, u32 *ramask,
 			  int *sgi, u8 *highest_rate, u8 *bw)
 {
-	/* TODO: Set bits 28-31 for rate adaptive id */
 	*ramask = (sta->deflink.supp_rates[0] & 0xfff) |
 		sta->deflink.ht_cap.mcs.rx_mask[0] << 12 |
 		sta->deflink.ht_cap.mcs.rx_mask[1] << 20;
@@ -5253,6 +5268,7 @@ rtl8xxxu_fill_txdesc_v1(struct ieee80211_hw *hw, struct ieee80211_hdr *hdr,
 	u8 tid = qc[0] & IEEE80211_QOS_CTL_TID_MASK;
 	u32 rate = 0;
 	u16 seq_number;
+	u8 rate_id;
 
 	if (rtl8xxxu_debug & RTL8XXXU_DEBUG_TX)
 		dev_info(dev, "%s: TX rate: %d, pkt size %u\n",
@@ -5264,8 +5280,19 @@ rtl8xxxu_fill_txdesc_v1(struct ieee80211_hw *hw, struct ieee80211_hdr *hdr,
 
 	tx_desc->txdw5 = cpu_to_le32(rate);
 
-	if (ieee80211_is_data(hdr->frame_control))
+	if (ieee80211_is_data(hdr->frame_control)) {
 		tx_desc->txdw5 |= cpu_to_le32(0x0001ff00);
+
+		/*
+		 * Broadcast and multicast frames have no station. The macid
+		 * may hold the CAM index of the group key instead.
+		 */
+		if (is_multicast_ether_addr(hdr->addr1))
+			rate_id = RATR_INX_WIRELESS_MC;
+		else
+			rate_id = priv->rate_id[macid];
+		tx_desc->txdw1 |= cpu_to_le32(rate_id << DESC_RATE_ID_SHIFT);
+	}
 
 	tx_desc->txdw3 = cpu_to_le32((u32)seq_number << TXDESC32_SEQ_SHIFT);
 
