@@ -1674,6 +1674,13 @@ enum wireless_mode {
 	WIRELESS_MODE_MAX = 0x7F,
 };
 
+/* Gen1 rate adaptive IDs, from rtlwifi/wifi.h */
+enum ratr_index {
+	RATR_INX_WIRELESS_NGB = 0,
+	RATR_INX_WIRELESS_GB = 4,
+	RATR_INX_WIRELESS_B = 6,
+};
+
 /* from rtlwifi/wifi.h */
 enum ratr_table_mode_new {
 	RATEID_IDX_BGN_40M_2SS = 0,
