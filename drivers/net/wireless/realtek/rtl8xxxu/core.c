@@ -5421,6 +5421,7 @@ rtl8xxxu_fill_txdesc_v1(struct ieee80211_hw *hw, struct ieee80211_hdr *hdr,
 	int retries;
 	bool inject;
 	bool bw40;
+	u8 rate_id;
 
 	inject = rtl8xxxu_tx_rate_inject(tx_info, &rate, &sgi);
 	retries = rtl8xxxu_tx_retry_inject(tx_info);
@@ -5442,9 +5443,11 @@ rtl8xxxu_fill_txdesc_v1(struct ieee80211_hw *hw, struct ieee80211_hdr *hdr,
 		 * Broadcast and multicast frames have no station. The macid
 		 * may hold the CAM index of the group key instead.
 		 */
-		if (!is_multicast_ether_addr(hdr->addr1))
-			tx_desc->txdw1 |= cpu_to_le32(priv->rate_id[macid] <<
-						      DESC_RATE_ID_SHIFT);
+		if (is_multicast_ether_addr(hdr->addr1))
+			rate_id = RATR_INX_WIRELESS_MC;
+		else
+			rate_id = priv->rate_id[macid];
+		tx_desc->txdw1 |= cpu_to_le32(rate_id << DESC_RATE_ID_SHIFT);
 	}
 
 	tx_desc->txdw3 = cpu_to_le32((u32)seq_number << TXDESC32_SEQ_SHIFT);

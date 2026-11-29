@@ -1679,6 +1679,7 @@ enum ratr_index {
 	RATR_INX_WIRELESS_NGB = 0,
 	RATR_INX_WIRELESS_GB = 4,
 	RATR_INX_WIRELESS_B = 6,
+	RATR_INX_WIRELESS_MC = 7,
 };
 
 /* from rtlwifi/wifi.h */
