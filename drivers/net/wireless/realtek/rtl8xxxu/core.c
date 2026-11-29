@@ -4551,9 +4551,10 @@ void rtl8xxxu_update_rate_mask(struct rtl8xxxu_priv *priv,
 	memset(&h2c, 0, sizeof(struct h2c_cmd));
 
 	/*
-	 * The gen1 firmware takes the rate adaptive ID in bits 28-31. Pick it
-	 * from the rates in the mask, which gives the same ID as rtlwifi picks
-	 * from the wireless mode. The rateid argument is only valid for gen2.
+	 * The gen1 firmware takes the rate adaptive ID in bits 28-31. The
+	 * same ID goes into the TX descriptor. Pick it from the rates in the
+	 * mask, which gives the same ID as rtlwifi picks from the wireless
+	 * mode. The rateid argument is only valid for gen2.
 	 */
 	if (ramask & 0x000ff000)
 		rate_id = RATR_INX_WIRELESS_NGB;
@@ -4561,6 +4562,7 @@ void rtl8xxxu_update_rate_mask(struct rtl8xxxu_priv *priv,
 		rate_id = RATR_INX_WIRELESS_GB;
 	else
 		rate_id = RATR_INX_WIRELESS_B;
+	priv->rate_id[macid] = rate_id;
 	ramask = (ramask & 0x0fffffff) | rate_id << 28;
 
 	h2c.ramask.cmd = H2C_SET_RATE_MASK;
@@ -5433,8 +5435,17 @@ rtl8xxxu_fill_txdesc_v1(struct ieee80211_hw *hw, struct ieee80211_hdr *hdr,
 
 	tx_desc->txdw5 = cpu_to_le32(rate);
 
-	if (ieee80211_is_data(hdr->frame_control))
+	if (ieee80211_is_data(hdr->frame_control)) {
 		tx_desc->txdw5 |= cpu_to_le32(0x0001ff00);
+
+		/*
+		 * Broadcast and multicast frames have no station. The macid
+		 * may hold the CAM index of the group key instead.
+		 */
+		if (!is_multicast_ether_addr(hdr->addr1))
+			tx_desc->txdw1 |= cpu_to_le32(priv->rate_id[macid] <<
+						      DESC_RATE_ID_SHIFT);
+	}
 
 	tx_desc->txdw3 = cpu_to_le32((u32)seq_number << TXDESC32_SEQ_SHIFT);
 
